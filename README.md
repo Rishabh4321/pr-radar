@@ -109,6 +109,25 @@ Ask your agent: *"Before you fix google/adk-python#8902, check whether a PR is w
 
 The full response also includes the policy lines it matched, the merge counts and the claim details.
 
+## Command line
+
+`pr-radar-scan` (`node dist/cli.js`) runs the same checks for several repositories and prints a
+Markdown table, or JSON with `--json`:
+
+```bash
+GITHUB_TOKEN=... node dist/cli.js encode/httpx pallets/jinja colinhacks/zod
+```
+
+```
+| Repository | Verdict | Outside PRs merged (last closed) | Newest outside PR | PR creation | AI policy |
+|---|---|---|---|---|---|
+| [encode/httpx](https://github.com/encode/httpx) | ✅ go | 17/76 | 2026-12-24 | open | none found |
+| [pallets/jinja](https://github.com/pallets/jinja) | ⛔ stop | 0/100 | 2026-09-17 | 🔒 likely collaborators-only | none found |
+| [colinhacks/zod](https://github.com/colinhacks/zod) | ⛔ stop | 10/20 | – | 🔒 likely collaborators-only | agent guidance |
+```
+
+The [are-prs-welcome](https://github.com/Rishabh4321/are-prs-welcome) list is refreshed with it.
+
 ## How the checks work, and where they can be wrong
 
 - **AI policy** is a line-by-line pattern match, not a language model. It flags lines such as

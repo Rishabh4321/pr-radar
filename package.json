@@ -1,10 +1,11 @@
 {
   "name": "pr-radar",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server that tells an AI coding agent whether a repository welcomes its pull request: AI policy, outside-PR merge rate and claim checks.",
   "type": "module",
   "bin": {
-    "pr-radar": "dist/server.js"
+    "pr-radar": "dist/server.js",
+    "pr-radar-scan": "dist/cli.js"
   },
   "main": "dist/server.js",
   "files": [
@@ -14,7 +15,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "tsc -p tsconfig.json && node --test dist/test/checks.test.js dist/test/server.test.js",
+    "test": "tsc -p tsconfig.json && node --test dist/test/checks.test.js dist/test/server.test.js dist/test/report.test.js",
     "start": "node dist/server.js"
   },
   "engines": {

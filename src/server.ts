@@ -23,7 +23,7 @@ async function run(fn: () => Promise<unknown>) {
 }
 
 export function createServer(gh: GitHubLike = new GitHub()): McpServer {
-  const server = new McpServer({ name: "pr-radar", version: "0.1.0" });
+  const server = new McpServer({ name: "pr-radar", version: "0.2.0" });
 
   server.registerTool(
     "assess_contribution",
@@ -112,3 +112,4 @@ if (invokedDirectly) {
     process.exit(1);
   });
 }
+
