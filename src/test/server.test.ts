@@ -49,6 +49,8 @@ test("assess_contribution says stop when the repo bans AI and the author will fi
       "repos/o/r/pulls?state=closed": [
         { number: 10, user: { login: "x" }, author_association: "CONTRIBUTOR", merged_at: "2026-12-01T00:00:00Z" },
       ],
+      "repos/o/r/pulls?state=all": [],
+      "repos/o/r/issues?state=all": [],
       "repos/o/r/issues/5/comments": [],
       "repos/o/r/issues/5/timeline": [],
       "repos/o/r/issues/5": { number: 5, state: "open", title: "Bug", user: { login: "u" }, body: "I have a fix ready.", assignees: [] },

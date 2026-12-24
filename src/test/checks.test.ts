@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { analyzeAiPolicy, analyzeClaims, landedByCommit, outsideMergeRate, verdict, type PullSummary } from "../checks.js";
+import { analyzeAiPolicy, analyzeClaims, inferPrCreation, landedByCommit, outsideMergeRate, verdict, type CreatedItem, type PullSummary } from "../checks.js";
 
 test("a line that rejects LLM-written code is a ban", () => {
   const r = analyzeAiPolicy([
@@ -89,6 +89,40 @@ test("outside PRs that land through commits are not a stop", () => {
   const v = verdict(analyzeAiPolicy([]), merge);
   assert.equal(v.recommendation, "go");
   assert.match(v.reasons.join(" "), /3 of 10 checked landed through a commit/);
+});
+
+const now = new Date("2026-12-24T12:00:00Z");
+const item = (created_at: string, association: string, extra: Partial<CreatedItem> = {}): CreatedItem => ({
+  created_at,
+  user: { login: "someone", type: "User" },
+  author_association: association,
+  ...extra,
+});
+
+test("no outside pull request among recent ones while issues arrive means creation is restricted", () => {
+  const pulls = Array.from({ length: 30 }, () => item("2026-12-20T00:00:00Z", "MEMBER"));
+  const issues = [item("2026-12-23T00:00:00Z", "NONE")];
+  const r = inferPrCreation(pulls, issues, now);
+  assert.equal(r.likelyRestricted, true);
+  const v = verdict(analyzeAiPolicy([]), { ...outsideMergeRate([pull(1, "CONTRIBUTOR", true)]), prCreation: r });
+  assert.equal(v.recommendation, "stop");
+  assert.match(v.reasons.join(" "), /probably limited to collaborators/);
+});
+
+test("an old newest outside pull request with fresh issues means creation is restricted", () => {
+  const r = inferPrCreation([item("2026-09-17T00:00:00Z", "NONE")], [item("2026-12-22T00:00:00Z", "NONE")], now);
+  assert.equal(r.likelyRestricted, true);
+  assert.equal(r.newestOutsidePullAt, "2026-09-17T00:00:00Z");
+});
+
+test("recent outside pull requests or a quiet issue tracker are not flagged", () => {
+  assert.equal(inferPrCreation([item("2026-12-24T00:00:00Z", "NONE")], [item("2026-12-24T00:00:00Z", "NONE")], now).likelyRestricted, false);
+  assert.equal(inferPrCreation([item("2026-06-01T00:00:00Z", "NONE")], [item("2026-07-01T00:00:00Z", "NONE")], now).likelyRestricted, false);
+  // pull requests returned by the issues endpoint are not issues
+  assert.equal(
+    inferPrCreation([item("2026-06-01T00:00:00Z", "NONE")], [item("2026-12-23T00:00:00Z", "NONE", { pull_request: {} })], now).likelyRestricted,
+    false,
+  );
 });
 
 test("an issue whose author offers to send the fix is not free", () => {

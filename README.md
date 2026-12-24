@@ -13,7 +13,7 @@ work is thrown away.
 |---|---|
 | `assess_contribution` | Go, caution or stop, with reasons. Combines the three checks below. |
 | `check_ai_policy` | Does `AI_POLICY.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` or the PR template ban AI contributions, restrict them (disclosure, no AI co-author trailers) or welcome agents? Returns the matching lines. |
-| `outside_pr_merge_rate` | Of the recently closed pull requests from people outside the project, how many were merged? |
+| `outside_pr_merge_rate` | Of the recently closed pull requests from people outside the project, how many were merged? Has pull request creation been limited to collaborators? |
 | `check_issue_claims` | Is the issue assigned, does it have an open pull request, did someone ask for it, or did the author say they will fix it? |
 | `find_unclaimed_issues` | Recent open issues with no assignee, no linked pull request and no "I'll send a fix" from the author. |
 
@@ -29,10 +29,19 @@ These are the outputs that shaped the tool:
 | `Kludex/starlette` | **caution** | Has an `AI_POLICY.md`; 7 of 58 outside PRs merged. |
 | `google/adk-python` | **caution** | No outside PR is ever "merged" on GitHub, but 11 of 15 checked landed through Copybara commits, so contributions are accepted. Its CONTRIBUTING forbids AI co-author trailers. |
 | `google/adk-python` issue 8902 | **stop** | The reporter wrote "I would be happy to submit a focused pull request". |
+| `colinhacks/zod` | **stop** | 10 of 20 older outside PRs were merged, but none of the last 100 pull requests comes from an outside contributor: pull request creation is limited to collaborators. |
+| `pallets/jinja` | **stop** | Issues keep arriving, but the newest pull request is from September. |
+| `microsoft/TypeScript` | **stop** | CONTRIBUTING: "Setting your AI loose to fix arbitrarily-selected issues is not allowed". |
 
 The Copybara case is why `outside_pr_merge_rate` does not stop at the merge button: when almost
 no outside pull request is merged, it reads the events of up to 15 of them and counts those that
 were closed by a commit or referenced by a bot commit.
+
+The zod case is why it also looks at who *opens* pull requests. GitHub lets maintainers limit
+pull request creation to collaborators, and the API does not expose that setting. If issues were
+opened in the last 14 days but no outside contributor has opened a pull request in the last 45
+days (or none of the last 100 pull requests is from one), the repository is reported as probably
+restricted.
 
 ## Install
 

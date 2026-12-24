@@ -100,6 +100,39 @@ export interface MergeRateResult {
   outsideUnmerged: number[];
   /** Outside PRs closed without the merge button whose change still landed through a commit (e.g. Copybara). */
   landedViaCommit?: { checked: number; landed: number[] };
+  prCreation?: PrCreationResult;
+}
+
+export interface CreatedItem {
+  created_at: string;
+  user: { login: string; type?: string } | null;
+  author_association?: string;
+  pull_request?: unknown;
+}
+
+export interface PrCreationResult {
+  outsideInRecentPulls: number;
+  recentPulls: number;
+  newestOutsidePullAt: string | null;
+  newestIssueAt: string | null;
+  likelyRestricted: boolean;
+}
+
+const DAY = 86_400_000;
+
+/**
+ * GitHub can limit pull request creation to collaborators, and the API does not expose that setting.
+ * Infer it: people keep opening issues, but no outside contributor has opened a pull request in a while.
+ */
+export function inferPrCreation(pullsByCreated: CreatedItem[], issuesByCreated: CreatedItem[], now: Date): PrCreationResult {
+  const outside = pullsByCreated.filter((p) => !isBot(p.user) && !INSIDERS.has(p.author_association ?? ""));
+  const issues = issuesByCreated.filter((i) => !i.pull_request && !isBot(i.user));
+  const newestOutsidePullAt = outside[0]?.created_at ?? null;
+  const newestIssueAt = issues[0]?.created_at ?? null;
+  const age = (iso: string | null) => (iso ? (now.getTime() - Date.parse(iso)) / DAY : Infinity);
+  const issuesActive = age(newestIssueAt) <= 14;
+  const likelyRestricted = issuesActive && (outside.length === 0 ? pullsByCreated.length >= 20 : age(newestOutsidePullAt) > 45);
+  return { outsideInRecentPulls: outside.length, recentPulls: pullsByCreated.length, newestOutsidePullAt, newestIssueAt, likelyRestricted };
 }
 
 const INSIDERS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
@@ -235,6 +268,13 @@ export function verdict(policy: AiPolicyResult, merge: MergeRateResult, claim?: 
   if (policy.stance === "bans-ai") raise(2, "The repository's contribution docs reject AI-written contributions.");
   else if (policy.stance === "restricts-ai") raise(1, "The repository has AI rules (disclosure, trailers or a dedicated policy); read them before opening a PR.");
   else if (policy.stance === "welcomes-agents") reasons.push("The repository ships guidance for coding agents.");
+
+  if (merge.prCreation?.likelyRestricted) {
+    const since = merge.prCreation.newestOutsidePullAt
+      ? `since ${merge.prCreation.newestOutsidePullAt.slice(0, 10)}`
+      : `in the last ${merge.prCreation.recentPulls} pull requests`;
+    raise(2, `No outside contributor has opened a pull request ${since} while issues keep arriving; pull request creation is probably limited to collaborators.`);
+  }
 
   if (merge.outsideMergeRate === null) raise(1, "No closed pull requests from outside contributors in the sample.");
   else if (merge.outsideMerged === 0 && merge.landedViaCommit && merge.landedViaCommit.landed.length > 0) {

@@ -2,12 +2,14 @@ import {
   POLICY_FILES,
   analyzeAiPolicy,
   analyzeClaims,
+  inferPrCreation,
   landedByCommit,
   outsideMergeRate,
   verdict,
   type AiPolicyResult,
   type ClaimResult,
   type CommentData,
+  type CreatedItem,
   type IssueData,
   type IssueEvent,
   type MergeRateResult,
@@ -35,11 +37,16 @@ export async function checkAiPolicy(gh: GitHubLike, repo: string): Promise<AiPol
   return analyzeAiPolicy(files);
 }
 
-export async function checkMergeRate(gh: GitHubLike, repo: string, sample = 100): Promise<MergeRateResult> {
+export async function checkMergeRate(gh: GitHubLike, repo: string, sample = 100, now = new Date()): Promise<MergeRateResult> {
   assertRepo(repo);
   const n = Math.min(Math.max(Math.trunc(sample), 1), 100);
-  const pulls = await gh.getJson<PullSummary[]>(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=${n}`);
+  const [pulls, created, issues] = await Promise.all([
+    gh.getJson<PullSummary[]>(`repos/${repo}/pulls?state=closed&sort=updated&direction=desc&per_page=${n}`),
+    gh.getJson<CreatedItem[]>(`repos/${repo}/pulls?state=all&sort=created&direction=desc&per_page=100`),
+    gh.getJson<CreatedItem[]>(`repos/${repo}/issues?state=all&sort=created&direction=desc&per_page=30`),
+  ]);
   const result = outsideMergeRate(pulls);
+  result.prCreation = inferPrCreation(created, issues, now);
   // Repositories that land changes outside the merge button (Copybara, cherry-picks) show 0 merges; look closer.
   if (result.outsideClosed > 0 && result.outsideMergeRate !== null && result.outsideMergeRate < 0.2) {
     const toCheck = result.outsideUnmerged.slice(0, LANDED_SAMPLE);
