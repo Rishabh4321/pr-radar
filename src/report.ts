@@ -25,7 +25,11 @@ export function toRow(a: Assessment): ReportRow {
     recommendation: VERDICT[a.verdict.recommendation] ?? a.verdict.recommendation,
     outsideMerged: m.outsideClosed ? `${m.outsideMerged}/${m.outsideClosed}${landed}` : "–",
     newestOutsidePull: m.prCreation?.newestOutsidePullAt?.slice(0, 10) ?? "–",
-    prCreation: m.prCreation?.likelyRestricted ? "🔒 likely collaborators-only" : "open",
+    prCreation: m.prCreation?.likelyRestricted
+      ? "🔒 likely collaborators-only"
+      : m.prCreation?.possiblyRestricted
+        ? "⚠️ outside PRs stopped recently"
+        : "open",
     aiPolicy: POLICY[a.aiPolicy.stance] ?? a.aiPolicy.stance,
   };
 }

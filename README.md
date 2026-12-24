@@ -43,6 +43,13 @@ opened in the last 14 days but no outside contributor has opened a pull request 
 days (or none of the last 100 pull requests is from one), the repository is reported as probably
 restricted.
 
+A restriction switched on a few days ago does not leave a 45-day gap yet. So pr-radar also compares
+the current silence with the recent pace: if the last 8 outside pull requests came in every N days
+(median), and none has arrived for more than 4 × N days and at least a week, the verdict becomes
+**caution** ("outside PRs stopped recently"). `acacode/swagger-typescript-api` was caught this way: outside
+pull requests arrived every day or two until 12 December 2026, and creating one now returns 404.
+Holidays can cause the same silence, so this is a warning, not a stop.
+
 ## Install
 
 Requires Node.js 20 or later.

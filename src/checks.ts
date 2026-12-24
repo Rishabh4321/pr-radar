@@ -116,9 +116,15 @@ export interface PrCreationResult {
   newestOutsidePullAt: string | null;
   newestIssueAt: string | null;
   likelyRestricted: boolean;
+  /** Median number of days between the most recent outside pull requests, when there are enough of them. */
+  typicalOutsideGapDays?: number | null;
+  /** Outside pull requests used to arrive regularly but stopped recently: the restriction may be new. */
+  possiblyRestricted?: boolean;
 }
 
 const DAY = 86_400_000;
+/** Number of most recent gaps between outside pull requests that define the current pace. */
+const RECENT_PACE = 8;
 
 /**
  * GitHub can limit pull request creation to collaborators, and the API does not expose that setting.
@@ -132,7 +138,35 @@ export function inferPrCreation(pullsByCreated: CreatedItem[], issuesByCreated: 
   const age = (iso: string | null) => (iso ? (now.getTime() - Date.parse(iso)) / DAY : Infinity);
   const issuesActive = age(newestIssueAt) <= 14;
   const likelyRestricted = issuesActive && (outside.length === 0 ? pullsByCreated.length >= 20 : age(newestOutsidePullAt) > 45);
-  return { outsideInRecentPulls: outside.length, recentPulls: pullsByCreated.length, newestOutsidePullAt, newestIssueAt, likelyRestricted };
+  const typicalOutsideGapDays = medianGapDays(outside.slice(0, RECENT_PACE + 1).map((p) => p.created_at));
+  // A restriction switched on recently leaves too short a silence for the 45-day rule; compare with the usual pace instead.
+  const silence = age(newestOutsidePullAt);
+  const possiblyRestricted =
+    !likelyRestricted &&
+    issuesActive &&
+    outside.length >= 5 &&
+    typicalOutsideGapDays !== null &&
+    silence >= 7 &&
+    silence > 4 * Math.max(typicalOutsideGapDays, 1);
+  return {
+    outsideInRecentPulls: outside.length,
+    recentPulls: pullsByCreated.length,
+    newestOutsidePullAt,
+    newestIssueAt,
+    likelyRestricted,
+    typicalOutsideGapDays,
+    possiblyRestricted,
+  };
+}
+
+function medianGapDays(createdDesc: string[]): number | null {
+  if (createdDesc.length < 2) return null;
+  const gaps: number[] = [];
+  for (let i = 1; i < createdDesc.length; i++) gaps.push((Date.parse(createdDesc[i - 1]) - Date.parse(createdDesc[i])) / DAY);
+  gaps.sort((a, b) => a - b);
+  const mid = Math.floor(gaps.length / 2);
+  const median = gaps.length % 2 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2;
+  return Math.round(median * 10) / 10;
 }
 
 const INSIDERS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
@@ -274,6 +308,12 @@ export function verdict(policy: AiPolicyResult, merge: MergeRateResult, claim?: 
       ? `since ${merge.prCreation.newestOutsidePullAt.slice(0, 10)}`
       : `in the last ${merge.prCreation.recentPulls} pull requests`;
     raise(2, `No outside contributor has opened a pull request ${since} while issues keep arriving; pull request creation is probably limited to collaborators.`);
+  } else if (merge.prCreation?.possiblyRestricted && merge.prCreation.newestOutsidePullAt) {
+    const { newestOutsidePullAt, typicalOutsideGapDays } = merge.prCreation;
+    raise(
+      1,
+      `Outside contributors usually open a pull request every ${typicalOutsideGapDays} days, but none has since ${newestOutsidePullAt.slice(0, 10)}; pull request creation may have been limited to collaborators recently.`,
+    );
   }
 
   if (merge.outsideMergeRate === null) raise(1, "No closed pull requests from outside contributors in the sample.");

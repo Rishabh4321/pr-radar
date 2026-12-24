@@ -125,6 +125,32 @@ test("recent outside pull requests or a quiet issue tracker are not flagged", ()
   );
 });
 
+test("outside pull requests that stop after a steady pace are flagged as a possible new restriction", () => {
+  const steady = ["2026-12-12", "2026-12-10", "2026-12-08", "2026-12-06", "2026-12-04", "2026-12-02"].map((d) => item(`${d}T00:00:00Z`, "NONE"));
+  const pulls = [item("2026-12-20T00:00:00Z", "COLLABORATOR"), ...steady];
+  const r = inferPrCreation(pulls, [item("2026-12-23T00:00:00Z", "NONE")], now);
+  assert.equal(r.likelyRestricted, false);
+  assert.equal(r.typicalOutsideGapDays, 2);
+  assert.equal(r.possiblyRestricted, true);
+  const v = verdict(analyzeAiPolicy([]), { ...outsideMergeRate([pull(1, "CONTRIBUTOR", true)]), prCreation: r });
+  assert.equal(v.recommendation, "caution");
+  assert.match(v.reasons.join(" "), /every 2 days, but none has since 2026-12-12/);
+});
+
+test("only the recent pace of outside pull requests counts", () => {
+  const recent = ["2026-12-12", "2026-12-11", "2026-12-10", "2026-12-09", "2026-12-08", "2026-12-07", "2026-12-06", "2026-12-05", "2026-12-04"];
+  const older = ["2026-10-01", "2026-08-01", "2026-06-01", "2026-04-01"];
+  const pulls = [...recent, ...older].map((d) => item(`${d}T00:00:00Z`, "NONE"));
+  const r = inferPrCreation(pulls, [item("2026-12-23T00:00:00Z", "NONE")], now);
+  assert.equal(r.typicalOutsideGapDays, 1);
+  assert.equal(r.possiblyRestricted, true);
+});
+
+test("a slow but usual pace of outside pull requests is not flagged", () => {
+  const slow = ["2026-12-10", "2026-11-20", "2026-10-30", "2026-10-10", "2026-09-20"].map((d) => item(`${d}T00:00:00Z`, "NONE"));
+  assert.equal(inferPrCreation(slow, [item("2026-12-23T00:00:00Z", "NONE")], now).possiblyRestricted, false);
+});
+
 test("an issue whose author offers to send the fix is not free", () => {
   const r = analyzeClaims(
     {
