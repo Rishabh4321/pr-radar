@@ -1,2 +1,127 @@
 # pr-radar
-MCP server that tells an AI coding agent whether a repository wants its pull request: AI policy, outside-PR merge rate and issue claim checks.
+
+**An MCP server that tells an AI coding agent whether a repository wants its pull request, before it writes a single line.**
+
+Coding agents are good at fixing bugs and bad at reading the room. They open pull requests on
+repositories that ban AI-written code, on issues the reporter already said they would fix, and on
+projects that quietly close every outside contribution. Maintainers lose time, and the agent's
+work is thrown away.
+
+`pr-radar` gives the agent five read-only tools to check first:
+
+| Tool | What it answers |
+|---|---|
+| `assess_contribution` | Go, caution or stop, with reasons. Combines the three checks below. |
+| `check_ai_policy` | Does `AI_POLICY.md`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md` or the PR template ban AI contributions, restrict them (disclosure, no AI co-author trailers) or welcome agents? Returns the matching lines. |
+| `outside_pr_merge_rate` | Of the recently closed pull requests from people outside the project, how many were merged? |
+| `check_issue_claims` | Is the issue assigned, does it have an open pull request, did someone ask for it, or did the author say they will fix it? |
+| `find_unclaimed_issues` | Recent open issues with no assignee, no linked pull request and no "I'll send a fix" from the author. |
+
+## What it found on real repositories (December 2026)
+
+These are the outputs that shaped the tool:
+
+| Repository | Result | Why |
+|---|---|---|
+| `OpenAPITools/openapi-generator` | **go** | 51 of the last 52 closed outside PRs were merged. |
+| `yaml/go-yaml` | **go** | Ships an `AGENTS.md`; 37 of 55 outside PRs merged. |
+| `pypa/pip-audit` | **caution** | Only 3 of the last 55 closed outside PRs were merged. |
+| `Kludex/starlette` | **caution** | Has an `AI_POLICY.md`; 7 of 58 outside PRs merged. |
+| `google/adk-python` | **caution** | No outside PR is ever "merged" on GitHub, but 11 of 15 checked landed through Copybara commits, so contributions are accepted. Its CONTRIBUTING forbids AI co-author trailers. |
+| `google/adk-python` issue 8902 | **stop** | The reporter wrote "I would be happy to submit a focused pull request". |
+
+The Copybara case is why `outside_pr_merge_rate` does not stop at the merge button: when almost
+no outside pull request is merged, it reads the events of up to 15 of them and counts those that
+were closed by a commit or referenced by a bot commit.
+
+## Install
+
+Requires Node.js 20 or later.
+
+```bash
+git clone https://github.com/Rishabh4321/pr-radar
+cd pr-radar
+npm install
+npm run build
+```
+
+### Claude Desktop, Claude Code, Cursor and other MCP clients
+
+```json
+{
+  "mcpServers": {
+    "pr-radar": {
+      "command": "node",
+      "args": ["/absolute/path/to/pr-radar/dist/server.js"],
+      "env": { "GITHUB_TOKEN": "<a token with public read access>" }
+    }
+  }
+}
+```
+
+### VS Code (GitHub Copilot)
+
+```json
+{
+  "servers": {
+    "pr-radar": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["/absolute/path/to/pr-radar/dist/server.js"],
+      "env": { "GITHUB_TOKEN": "${input:github_token}" }
+    }
+  }
+}
+```
+
+The token is optional, but without one GitHub allows 60 requests an hour, and one
+`assess_contribution` call can use about 30. A fine-grained token with no extra permissions
+(public repositories only) is enough. `GH_TOKEN` is also read, and `GITHUB_API_URL` points the
+server at GitHub Enterprise.
+
+## Example
+
+Ask your agent: *"Before you fix google/adk-python#8902, check whether a PR is welcome."*
+
+```json
+{
+  "repo": "google/adk-python",
+  "issue": 8902,
+  "verdict": {
+    "recommendation": "stop",
+    "reasons": [
+      "The repository has AI rules (disclosure, trailers or a dedicated policy); read them before opening a PR.",
+      "Outside pull requests are closed rather than merged, but 11 of 15 checked landed through a commit (for example via Copybara), so contributions are accepted.",
+      "The issue author says they will fix it."
+    ]
+  }
+}
+```
+
+The full response also includes the policy lines it matched, the merge counts and the claim details.
+
+## How the checks work, and where they can be wrong
+
+- **AI policy** is a line-by-line pattern match, not a language model. It flags lines such as
+  "doesn't accept LLM-written code" (ban), "disclose AI assistance" or "no `Co-Authored-By`
+  trailer for an AI assistant" (restriction), and "Agent guidance" (welcome). It only reads the
+  files listed above, so a policy that lives in a README or on a website is missed. Always read
+  the returned lines; the stance is a starting point.
+- **Merge rate** uses `author_association`. `OWNER`, `MEMBER` and `COLLABORATOR` are insiders;
+  everyone else is outside. Bots are ignored. The sample is the last 100 closed pull requests.
+- **Claims** come from assignees, cross-referenced pull requests in the issue timeline, and
+  comments matching phrases like "can I take this" or "I have a fix".
+
+## Development
+
+```bash
+npm test        # compiles, then runs the unit tests and an in-memory MCP client test
+```
+
+The checks in `src/checks.ts` are pure functions over GitHub API data, so they are tested
+without network access. `src/server.ts` exports `createServer(github)`, which the tests drive
+through the MCP SDK's in-memory transport with a fake GitHub client.
+
+## License
+
+MIT
