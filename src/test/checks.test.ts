@@ -129,3 +129,14 @@ test("a comment asking for the issue makes it contested", () => {
   );
   assert.equal(r.status, "contested");
 });
+
+test("phrases seen on real issues count as claims", () => {
+  const issue = (body: string) => ({ number: 3, state: "open", user: null, body });
+  assert.equal(analyzeClaims(issue("I also have a patch for both paths, with regression tests."), [], []).status, "author-intends-to-fix");
+  assert.equal(analyzeClaims({ ...issue("Adds the locale."), title: "Add Sinhala (`si`) locale: branch ready" }, [], []).status, "author-intends-to-fix");
+  assert.equal(
+    analyzeClaims(issue("Bug."), [{ user: { login: "b" }, body: "I can take this too — propagating part regex flags." }], []).status,
+    "contested",
+  );
+  assert.equal(analyzeClaims(issue("The fix is unclear to me."), [], []).status, "free");
+});

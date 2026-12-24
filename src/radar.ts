@@ -110,7 +110,7 @@ export async function findUnclaimedIssues(
   const out: UnclaimedIssue[] = [];
   for (const item of res.items) {
     if (item.pull_request) continue;
-    if (analyzeClaims({ number: item.number, state: "open", user: null, body: item.body }, [], []).authorIntendsToFix) continue;
+    if (analyzeClaims({ number: item.number, state: "open", user: null, title: item.title, body: item.body }, [], []).authorIntendsToFix) continue;
     out.push({
       number: item.number,
       title: item.title,

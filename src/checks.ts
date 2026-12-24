@@ -165,6 +165,7 @@ export function landedByCommit(events: IssueEvent[]): boolean {
 export interface IssueData {
   number: number;
   state: string;
+  title?: string;
   user: { login: string } | null;
   body: string | null;
   assignees?: { login: string }[];
@@ -193,7 +194,7 @@ export interface ClaimResult {
 }
 
 const CLAIM =
-  /\b(?:I(?:['’]m| am) (?:working on|on) (?:this|it)|I(?:['’]d| would) (?:like|love|be (?:happy|glad)) to (?:work on|take|fix|submit|open|send|tackle)|I have (?:a|the) (?:fix|patch|PR)|assign (?:this |it )?to me|can I (?:take|work on|pick)|let me (?:take|work on|fix)|I(?:['’]ll| will) (?:take|fix|open a PR|submit|send a PR|work on))/i;
+  /\b(?:I(?:['’]m| am) (?:working on|on) (?:this|it)|I(?:['’]d| would) (?:like|love|be (?:happy|glad)) to (?:work on|take|fix|submit|open|send|tackle)|I (?:also |already )?have (?:a|the) (?:fix|patch|PR|branch)|(?:branch|patch|fix|PR) (?:is )?ready|assign (?:this |it )?to me|can I (?:take|work on|pick)|I can (?:take|pick up|work on|fix) (?:this|it)|let me (?:take|work on|fix)|I(?:['’]ll| will) (?:take|fix|open a PR|submit|send a PR|work on))/i;
 
 export function analyzeClaims(issue: IssueData, comments: CommentData[], timeline: TimelineEvent[]): ClaimResult {
   const assignees = (issue.assignees ?? []).map((a) => a.login);
@@ -209,7 +210,7 @@ export function analyzeClaims(issue: IssueData, comments: CommentData[], timelin
   const claimComments = comments
     .filter((c) => c.body && CLAIM.test(c.body))
     .map((c) => ({ author: c.user?.login ?? null, text: (c.body ?? "").replace(/\s+/g, " ").slice(0, 200) }));
-  const authorIntendsToFix = CLAIM.test(issue.body ?? "");
+  const authorIntendsToFix = CLAIM.test(`${issue.title ?? ""}\n${issue.body ?? ""}`);
 
   let status: ClaimStatus = "free";
   if (assignees.length || openLinkedPulls.length) status = "claimed";
